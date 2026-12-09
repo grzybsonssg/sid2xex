@@ -59,7 +59,7 @@ Pełną składnię wyświetli `python sid2xex.py --help`.
 | `--pokey-layout UKŁAD` | Ustala przydział kanałów. Domyślnie `auto`. |
 | `--lead-voice N` | Przydziela temu głosowi SID-a parę 16-bitową. Numeracja głosów od 1 do 3. |
 | `--drop-voice N` | Pomija wskazany głos i przydziela dwa pozostałe do par 16-bitowych. Działa z układem `auto` lub `2x16`. |
-| `--noise-map table\|heuristic` | Domyślne `table` dobiera dzielnik krótkiego szumu z pomiaru widma. `heuristic` odtwarza wcześniejsze mapowanie. |
+| `--noise-map table\|heuristic` | Wybiera metodę odwzorowania [krótkiego szumu](#mapowanie-krótkiego-szumu). Domyślnie `table`. |
 | `--loudness N` | Ustala percentyl skalowania głośności w zakresie 0–100. Domyślnie 98. |
 | `--cache-dir KATALOG` | Ustala katalog cache reSIDfp. Domyślnie `$XDG_CACHE_HOME/sid2xex` albo `~/.cache/sid2xex`. |
 
@@ -75,7 +75,14 @@ Pełną składnię wyświetli `python sid2xex.py --help`.
 
 W układzie `16+2` można wymusić przydział pary, np. `--pokey-layout 16+2 --lead-voice 3`. W trybie `adaptive` opcja `--lead-voice` przypina parę do głosu i pozostawia automatyczny dobór zegara.
 
-Domyślne mapowanie `table` dobiera dzielnik na podstawie widma SID-a dla szumu trwającego jedną lub dwie klatki na kanałach 3 i 4 przy `AUDCTL=$50`. Reguła zachowuje moment wejścia i ustawienie głośności. [Pomiary krótkich uderzeń](docs/sid2xex-konwersja.html#krotki-szum)
+### Mapowanie krótkiego szumu
+
+Opcja `--noise-map` wpływa na barwę krótkich uderzeń szumu, np. perkusji. Oba tryby zachowują czas i długość uderzeń oraz wartości rejestru głośności `AUDC`.
+
+- **`table` (domyślnie)** mierzy widmo głosu SID-a i dobiera dzielnik POKEY-a z tablicy pomiarowej. Dotyczy słyszalnego szumu trwającego jedną lub dwie klatki na kanałach 3 i 4 przy zegarze 64 kHz (`AUDCTL=$50`). W odsłuchu Commando akcenty perkusyjne były dzięki temu bliższe oryginałowi. [Wyniki odsłuchu i pomiarów](docs/sid2xex-konwersja.html#krotki-szum)
+- **`heuristic`** wylicza dzielnik szumu 8-bitowego z częstotliwości oscylatora SID-a. Punktem wyjścia jest częstotliwość podzielona przez osiem, z dolnym progiem 60 Hz. Wybierz ten tryb, jeśli wolisz tę barwę w danym utworze lub chcesz porównać obie metody na tym samym PSID-zie.
+
+Dla pozostałych zdarzeń oba tryby stosują ten sam sposób doboru dzielnika.
 
 ## Biblioteka MADS
 
