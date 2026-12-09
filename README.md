@@ -1,0 +1,132 @@
+# SID2XEX
+
+Konwertuje muzykę z plików PSID na Atari XL/XE PAL. Tworzy program XEX do uruchomienia z DOS-u, bibliotekę odtwarzacza dla MADS i opcjonalnie odtwarzalny SAP typu B.
+
+XEX pokazuje tytuł, autora, wydanie, numer podutworu i czas odtwarzania. Konwerter dopasowuje tempo do zegara Atari PAL i automatycznie wykrywa intro oraz pętlę. Dowolny klawisz kończy odtwarzanie i przywraca ekran DOS-u. [Opis konwersji i pomiary](docs/sid2xex-konwersja.html)
+
+Obsługiwane wejście to PSID na jeden układ SID, z jawnym adresem procedury `play` i taktowaniem VBI. Filtr SID-a, synchronizacja i modulacja pierścieniowa mają ograniczone odwzorowanie na POKEY-u. Raport pokazuje ich występowanie w utworze.
+
+## Wymagania
+
+Potrzebujesz Pythona 3.10 lub nowszego i trzech programów. Umieść je w `PATH` albo wskaż ich ścieżki w zmiennych środowiskowych.
+
+| Program | Zmienna | Rola |
+|---|---|---|
+| `siddump` w wersji LTVA1 z opcją `-x` | `SIDDUMP` | Zapisuje binarne migawki rejestrów SID-a. [Kod źródłowy](https://github.com/LTVA1/siddump) |
+| `lzss` z projektu `lzss-sap` | `LZSS` | Kompresuje stany POKEY-a oddzielnie dla intra i pętli. [Kod źródłowy](https://github.com/dmsc/lzss-sap) |
+| `mads` | `MADS` | Składa XEX i opcjonalny SAP. [Kod i binaria](https://github.com/tebe6502/Mad-Assembler) |
+
+Na Linuksie `siddump` można zbudować przez `gcc -O2 -o siddump siddump.c cpu.c -lm`, a `lzss` przez `make` w repozytorium `lzss-sap`. Binaria MADS są w katalogu `bin/` jego repozytorium.
+
+## Pierwsza konwersja
+
+Uruchom polecenia z katalogu repozytorium i zastąp `utwor.sid` ścieżką do własnego pliku PSID.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python sid2xex.py "utwor.sid" --sap -o build/utwor
+```
+
+W Windows możesz użyć interpretera ze środowiska bez jego aktywacji.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe sid2xex.py "utwor.sid" --sap -o build/utwor
+```
+
+### Pliki wyjściowe
+
+- `utwor.xex` uruchomisz pod DOS-em na Atari.
+- `utwor.sap` odtworzysz w odtwarzaczu obsługującym SAP typu B. Zawiera metadane SID-a, długość materiału i informację o pętli. [Specyfikacja SAP](https://asap.sourceforge.net/sap-format.html)
+- Pliki `*_player.asm`, `*_data.asm`, `*_xex.asm` oraz segmenty `*_intro.lzss` i `*_loop.lzss` służą do integracji z MADS.
+- `*_ref.sapr` zawiera dziewięć bajtów rejestrów POKEY-a na klatkę Atari. Raport `*_report.md` podaje układ kanałów, długość eksportu i wykryty punkt pętli.
+
+## Opcje `sid2xex`
+
+Pełną składnię wyświetli `python sid2xex.py --help`.
+
+| Opcja | Działanie |
+|---|---|
+| `-o KATALOG` | Ustawia katalog wyjściowy. Domyślnie `build`. |
+| `--subsong N` | Wybiera podutwór. Pierwszy podutwór ma numer `0`. |
+| `--seconds N` | Ustala długość materiału, gdy automat nie znajdzie pętli. Domyślnie 200 sekund. |
+| `--no-loop` | Odtwarza zapisany materiał raz. Przy wykrytej pętli obejmuje intro i jeden pełny obieg. |
+| `--sap` | Zapisuje dodatkowo SAP typu B. |
+| `--stereo`, `--no-stereo` | Włącza albo wyłącza powielanie zapisów na drugim POKEY-u. Domyślnie `--stereo`. |
+| `--pokey-layout UKŁAD` | Ustala przydział kanałów. Domyślnie `auto`. |
+| `--lead-voice N` | Przydziela temu głosowi SID-a parę 16-bitową. Numeracja głosów od 1 do 3. |
+| `--drop-voice N` | Pomija wskazany głos i przydziela dwa pozostałe do par 16-bitowych. Działa z układem `auto` lub `2x16`. |
+| `--noise-map table\|heuristic` | Domyślne `table` dobiera dzielnik krótkiego szumu z pomiaru widma. `heuristic` odtwarza wcześniejsze mapowanie. |
+| `--loudness N` | Ustala percentyl skalowania głośności w zakresie 0–100. Domyślnie 98. |
+| `--cache-dir KATALOG` | Ustala katalog cache reSIDfp. Domyślnie `$XDG_CACHE_HOME/sid2xex` albo `~/.cache/sid2xex`. |
+
+### Układy POKEY-a
+
+| Układ | Przydział kanałów |
+|---|---|
+| `auto` | Wybiera `4x8` lub `16+2` zależnie od zakresu wysokości. Gdy więcej niż jeden głos wymaga pary, poprosi o jawny wybór układu. |
+| `4x8` | Przypisuje trzy głosy do osobnych kanałów 8-bitowych. Podnosi zbyt niskie nuty o potrzebną liczbę oktaw. |
+| `16+2` | Jeden głos gra na parze 16-bitowej, a pozostałe na dwóch kanałach 8-bitowych. |
+| `adaptive` | Zmienia przydział pary i wybiera zegar 64 lub 15 kHz dla pozostałych kanałów zależnie od materiału. |
+| `2x16` | Dwa głosy grają na osobnych parach 16-bitowych. Wymaga wskazania pomijanego głosu przez `--drop-voice`. |
+
+W układzie `16+2` można wymusić przydział pary, np. `--pokey-layout 16+2 --lead-voice 3`. W trybie `adaptive` opcja `--lead-voice` przypina parę do głosu i pozostawia automatyczny dobór zegara.
+
+Domyślne mapowanie `table` dobiera dzielnik na podstawie widma SID-a dla szumu trwającego jedną lub dwie klatki na kanałach 3 i 4 przy `AUDCTL=$50`. Reguła zachowuje moment wejścia i ustawienie głośności. [Pomiary krótkich uderzeń](docs/sid2xex-konwersja.html#krotki-szum)
+
+## Biblioteka MADS
+
+Zarezerwuj 24 bajty strony zerowej i dziewięć wyrównanych stron bufora. Umieść bibliotekę w zapisywalnej pamięci i wywołuj `music_play` raz na klatkę. `music_init` wybiera intro (`A=0`) albo pętlę (`A=1`). Obie procedury zmieniają `A/X/Y`. `music_ended` przyjmuje wartość niezerową po ostatniej klatce segmentu. `START_SEGMENT` wskazuje pierwszy dostępny segment.
+
+```asm
+ZP_BASE = $a0
+BUF     = $3400
+    org $4000
+start
+    lda #START_SEGMENT
+    jsr music_init
+    ; Kolejne wywołania wykonuj w kodzie synchronizacji klatki.
+    jsr music_play
+    rts
+    icl 'utwor_player.asm'
+```
+
+Pełny przykład synchronizacji i zapętlenia jest w wygenerowanym pliku `*_xex.asm`. Gdy segmentu brak, jego plik `.lzss` jest pusty. [Licencja dekodera LZSS](src/LZSS_LICENSE.txt)
+
+## Dla deweloperów
+
+Kod konwertera i kalibracja POKEY-a są w `src/`. Testy uruchomisz przez `python -m unittest discover -s tests`. Zwykła konwersja tworzy referencję SID-a za pomocą reSIDfp i sprawdza zapisy POKEY-a w py65.
+
+### Pomiary audio i kalibracja
+
+Opcja `--measure-audio` używa `asapconv` z `PATH` albo ścieżki wskazanej w `ASAPCONV`. Renderuje tymczasowy WAV z wyjścia POKEY-a i zapisuje korelację jego obwiedni z miksem SID-a w raporcie. Kalibrację POKEY-a można odtworzyć przez `python -m tools.measure_pokey --asapconv /ścieżka/do/asapconv -o pokey.npz`. [ASAP](https://asap.sourceforge.net/convert.html)
+
+### Test w AltirraBridge
+
+Skrypt ładuje wygenerowany XEX w DOS 2.0S i porównuje `POKEY_TRACE` z SAP-R dla jednego i dwóch POKEY-ów. Potrzebuje rozpakowanego AltirraBridge oraz obrazu dysku DOS 2.0S w formacie ATR. [AltirraBridge](https://github.com/ilmenit/AltirraSDL/releases/tag/nightly-bridge) · [Obraz 810 Master Disk DOS 2.0S](https://ftp.pigwa.net/stuff/collections/holmes%20cd/Holmes%201/ATR%20Programs/Disk%20Operating%20Systems/index.html)
+
+```bash
+altirra=/ścieżka/do/AltirraBridge
+PYTHONPATH="$altirra/sdk/python" python tools/verify_altirra.py \
+  --server "$altirra/AltirraBridgeServer" \
+  --dos "/ścieżka/do/dos20s.atr" build/utwor/utwor.xex
+```
+
+### Pomiar czasów na C64
+
+Opcja `--trace ślad.txt` analizuje znaczniki cykli dla tego samego PSID-a i podutworu. Gdy ślad potwierdzi stabilną częstotliwość aktualizacji powyżej odświeżania obrazu, konwerter zgłasza utratę aktualizacji i kończy pracę. Sam pomiar można uruchomić przez `python -m src.sidtrace ślad.txt`.
+
+Do nagrania śladu nałóż `tools/libsidplayfp-trace.patch` na osobną kopię libsidplayfp w rewizji `0ec6e4a4bc66dde05fb79e3d47cae988cb7d7030`. Wykonaj `autoreconf -fi`, `./configure --disable-shared --enable-static --without-usbsid --without-exsid` oraz `make`. Budowa wymaga `xa` i `libresidfp`. [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) · [xa](https://github.com/fachat/xa65)
+
+```bash
+mkdir -p build
+g++ -std=c++23 -O2 -I "$libsidplayfp/src" tools/sidtrace_capture.cpp \
+  "$libsidplayfp/src/.libs/libsidplayfp.a" -lresidfp -o build/sidtrace_capture
+build/sidtrace_capture "utwor.sid" 0 1000 "$kernal" "$basic" "$chargen" > build/trace.txt
+python -m src.sidtrace build/trace.txt
+```
+
+`$libsidplayfp` wskazuje katalog zbudowanej biblioteki, a `$kernal`, `$basic` i `$chargen` wskazują obrazy ROM używane przez emulator C64.

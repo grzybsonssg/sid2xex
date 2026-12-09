@@ -1,0 +1,34 @@
+# Lokalne pliki konwersji, odsłuchu i testów sprzętowych.
+/build/
+/sids/
+/archives/
+/video/
+*.[sS][iI][dD]
+*.[xX][eE][xX]
+*.[sS][aA][pP]
+*.[sS][aA][pP][rR]
+*.[wW][aA][vV]
+*.[mM][pP]3
+*.[aA][tT][rR]
+*.[rR][oO][mM]
+
+# Środowisko, pamięć podręczna i ustawienia danego komputera.
+/.venv/
+/venv/
+__pycache__/
+*.py[cod]
+/.pytest_cache/
+/.cache/
+/.aws/
+/.codex/
+/.agents/
+/.env
+/.env.*
+!/.env.example
+
+# Robocza dokumentacja wskazująca na lokalne materiały.
+/SID2XEX_PLAN.md
+/SID2XEX_PLAN_oryginalny.md
+/docs/SID2XEX_HANDOFF.md
+/docs/SID2XEX_RECENZJA_DLA_SOL.md
+/docs/SID2XEX_REVIEW_QWEN.md
