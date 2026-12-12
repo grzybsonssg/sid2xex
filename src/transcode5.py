@@ -110,6 +110,53 @@ def tune_short_noise(mapping, profile, loop_frame, source_count, measure_centroi
     return replace(mapping, frames=output), changed
 
 
+def volume_ceiling(reference, retained, percentile):
+    envelope = reference.envelope[retained]
+    audible = envelope[envelope > SILENCE]
+    return np.percentile(audible, percentile) if len(audible) else 1
+
+
+def tune_pair_noise_level(mapping, reference, profile, loudness):
+    """Requantize audible noise on pair 1+2 at the calibrated POKEY setting."""
+    frames = mapping.frames
+    audc = frames[:, 3]
+    rows = np.flatnonzero((frames[:, 8] == 0x50) & (audc > 0x80) & (audc <= 0x8F))
+    if not len(rows):
+        return mapping, 0
+
+    with np.load(CALIBRATION, allow_pickle=False) as table:
+        legacy = table["volume_rms"]
+        dividers = table["noise_dividers"]
+        anchors = table["pair_noise_levels"]
+        gains = table["pair_noise_rms"] / legacy[anchors]
+
+    words = frames[rows, 0].astype(int) | (frames[rows, 2].astype(int) << 8)
+    calibrated = (words >= dividers[0]) & (words <= dividers[-1])
+    rows, words = rows[calibrated], words[calibrated]
+    if not len(rows):
+        return mapping, 0
+
+    if mapping.layouts is None:
+        voice = profile["voice_channels"].index([1, 2])
+    else:
+        voice = mapping.layouts[rows] // 2
+    retained = [i for i, channels in enumerate(profile["voice_channels"]) if channels]
+    ceiling = volume_ceiling(reference, retained, loudness)
+    rms = reference.envelope[voice, mapping.source_indices[rows]]
+    targets = legacy[-1] * np.minimum(rms / ceiling, 1)
+
+    levels = np.arange(1, 16)
+    curves = np.array([np.interp(levels, anchors, gain) for gain in gains]) * legacy[1:]
+    measured = np.column_stack([np.interp(words, dividers, curve) for curve in curves.T])
+    chosen = 0x80 | (np.argmin(np.abs(measured - targets[:, None]), axis=1) + 1)
+    count = int(np.count_nonzero(audc[rows] != chosen))
+    if not count:
+        return mapping, 0
+    output = frames.copy()
+    output[rows, 3] = chosen
+    return replace(mapping, frames=output), count
+
+
 def select_profile(analysis, requested, lead_voice=None, drop_voice=None):
     if drop_voice is not None:
         if requested not in ("auto", "2x16"):
@@ -180,9 +227,7 @@ def transcode(frames, reference, clock_hz, profile, loudness, *, loop_start=None
 
     channel_map = profile["voice_channels"]
     retained = [voice for voice, channels in enumerate(channel_map) if channels]
-    envelope = reference.envelope[retained]
-    audible = envelope[envelope > SILENCE]
-    ceiling = np.percentile(audible, loudness) if len(audible) else 1
+    ceiling = volume_ceiling(reference, retained, loudness)
     output = np.zeros((len(frames), 9), dtype=np.uint8)
     output[:, 8] = profile["audctl"]
     last = [0, 0, 0]

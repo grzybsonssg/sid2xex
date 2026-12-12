@@ -65,7 +65,7 @@ def envelope_correlation(original, pokey, pokey_frames, sid_dt, pokey_dt, np):
 
 
 def write_report(path, args, tune, stats, profile, reference, mapping,
-                 verification, measurements, sizes, short_noise_changes):
+                 verification, measurements, sizes, short_noise_changes, pair_level_changes):
     import numpy as np
     from src.xex import ATARI_FRAME_CYCLES, ATARI_FRAME_TIME
 
@@ -116,6 +116,7 @@ def write_report(path, args, tune, stats, profile, reference, mapping,
         layout,
         f"- Loudness percentile {args.loudness:g}, {'two mirrored POKEY targets' if args.stereo else 'one POKEY target'}",
         f"- Noise mapping `{args.noise_map}` changed {short_noise_changes} short 8-bit noise dividers at 64 kHz",
+        f"- Paired-noise calibration changed AUDC2 in {pair_level_changes} frames",
         f"- XEX {xex_size} B, intro LZSS {intro_size} B, loop LZSS {loop_size} B", "",
         "## Verification and measurements", "",
         f"- py65 register equality — **{verification.frames}/{verification.frames} frames** "
@@ -171,7 +172,7 @@ def convert(args):
     import numpy as np
 
     from src.reference import measure, measure_short_noise
-    from src.transcode5 import retime, select_profile, transcode, tune_short_noise
+    from src.transcode5 import retime, select_profile, transcode, tune_pair_noise_level, tune_short_noise
     from src.xex import ATARI_FRAME_TIME, assemble, emit, render_pokey, verify, write_sap
 
     sid_path = args.sid.resolve(strict=True)
@@ -220,6 +221,7 @@ def convert(args):
         if args.noise_map == "table":
             mapping, short_noise_changes = tune_short_noise(
                 mapping, profile, loop_start, len(frames), short_noise_reference)
+        mapping, pair_level_changes = tune_pair_noise_level(mapping, ref, profile, args.loudness)
 
         print("Packing, assembling and verifying the XEX", flush=True)
         emit(directory, name, mapping.frames, loop_start, args.stereo, lzss,
@@ -237,7 +239,7 @@ def convert(args):
                       for suffix in (*data_suffixes[:2], ".xex"))
         report = directory / f"{name}_report.md"
         write_report(report, args, tune, stats, profile, ref, mapping, result,
-                     (sid_loop, loop_start, corr, count), sizes, short_noise_changes)
+                     (sid_loop, loop_start, corr, count), sizes, short_noise_changes, pair_level_changes)
         output_suffixes = (*data_suffixes, ".xex", "_report.md")
         if args.sap:
             write_sap(mads, directory, name, f"{name}.sap", frames=len(mapping.frames),

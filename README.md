@@ -1,5 +1,151 @@
 # SID2XEX
 
+Converts music from PSID files for PAL Atari XL/XE. It creates an XEX program to run from DOS, a player library for MADS, and optionally a playable SAP Type B file.
+
+The XEX displays the title, author, release, subsong number, and playback time. The converter matches the Atari PAL clock and detects the intro and loop automatically. Any key stops playback and restores the DOS screen. [Conversion notes and measurements](docs/sid2xex-konwersja.html)
+
+Supported input is PSID for one SID chip, with an explicit `play` routine address and VBI timing. The SID filter, synchronization, and ring modulation have limited POKEY equivalents. The report indicates where they occur in the tune.
+
+## Requirements
+
+You need Python 3.10 or later and three programs. Put them on `PATH` or set their paths in environment variables.
+
+| Program | Variable | Purpose |
+|---|---|---|
+| `siddump` version LTVA1 with the `-x` option | `SIDDUMP` | Writes binary snapshots of SID registers. [Source code](https://github.com/LTVA1/siddump) |
+| `lzss` from the `lzss-sap` project | `LZSS` | Compresses POKEY states separately for the intro and loop. [Source code](https://github.com/dmsc/lzss-sap) |
+| `mads` | `MADS` | Assembles the XEX and optional SAP. [Code and binaries](https://github.com/tebe6502/Mad-Assembler) |
+
+On Linux, build `siddump` with `gcc -O2 -o siddump siddump.c cpu.c -lm`, and build `lzss` by running `make` in the `lzss-sap` repository. MADS binaries are in the `bin/` directory of its repository.
+
+## First conversion
+
+Run these commands from the repository directory and replace `song.sid` with the path to your PSID file.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python sid2xex.py "song.sid" --sap -o build/song
+```
+
+On Windows, you can use the interpreter in the virtual environment without activating it.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe sid2xex.py "song.sid" --sap -o build/song
+```
+
+### Output files
+
+- `song.xex` runs under DOS on an Atari.
+- `song.sap` can be played in a player that supports SAP Type B. It contains SID metadata, the length of the material, and loop information. [SAP specification](https://asap.sourceforge.net/sap-format.html)
+- The `*_player.asm`, `*_data.asm`, `*_xex.asm` files and the `*_intro.lzss` and `*_loop.lzss` segments are for MADS integration.
+- `*_ref.sapr` contains nine bytes of POKEY registers per Atari frame. The `*_report.md` report gives the channel layout, export length, and detected loop point.
+
+## `sid2xex` options
+
+Run `python sid2xex.py --help` to display the full syntax.
+
+| Option | Effect |
+|---|---|
+| `-o DIRECTORY` | Sets the output directory. Default: `build`. |
+| `--subsong N` | Selects a subsong. The first subsong is numbered `0`. |
+| `--seconds N` | Sets the length of the material when the automatic detector cannot find a loop. Default: 200 seconds. |
+| `--no-loop` | Plays the recorded material once. If a loop was detected, this includes the intro and one full loop. |
+| `--sap` | Also writes a SAP Type B file. |
+| `--stereo`, `--no-stereo` | Enables or disables duplicating writes on a second POKEY. Default: `--stereo`. |
+| `--pokey-layout LAYOUT` | Sets channel allocation. Default: `auto`. |
+| `--lead-voice N` | Assigns this SID voice to a 16-bit pair. Voice numbers range from 1 to 3. |
+| `--drop-voice N` | Drops the specified voice and assigns the other two to 16-bit pairs. Works with the `auto` or `2x16` layout. |
+| `--noise-map table\|heuristic` | Selects the [short-noise mapping](#short-noise-mapping) method. Default: `table`. |
+| `--loudness N` | Sets the loudness scaling percentile, from 0 to 100. Default: 98. |
+| `--cache-dir DIRECTORY` | Sets the reSIDfp cache directory. Default: `$XDG_CACHE_HOME/sid2xex` or `~/.cache/sid2xex`. |
+
+### POKEY layouts
+
+| Layout | Channel allocation |
+|---|---|
+| `auto` | Chooses `4x8` or `16+2` based on the pitch range. If more than one voice needs a pair, it asks you to choose a layout explicitly. |
+| `4x8` | Assigns the three voices to separate 8-bit channels. Raises notes that are too low by the required number of octaves. |
+| `16+2` | Plays one voice on a 16-bit pair and the others on two 8-bit channels. |
+| `adaptive` | Changes pair allocation and selects a 64 or 15 kHz clock for the other channels based on the material. |
+| `2x16` | Plays two voices on separate 16-bit pairs. Requires specifying the dropped voice with `--drop-voice`. |
+
+With `16+2`, you can force pair allocation, for example `--pokey-layout 16+2 --lead-voice 3`. In `adaptive` mode, `--lead-voice` pins the pair to a voice and leaves clock selection automatic.
+
+### Short-noise mapping
+
+The `--noise-map` option affects the tone of short noise bursts, such as percussion. Both modes preserve the timing and duration of bursts and the `AUDC` volume register values.
+
+- **`table` (default)** measures the SID voice spectrum and selects a POKEY divisor from a measurement table. It applies to audible noise lasting one or two frames on channels 3 and 4 at the 64 kHz clock (`AUDCTL=$50`). In listening tests of Commando, this made percussion accents closer to the original. [Listening and measurement results](docs/sid2xex-konwersja.html#krotki-szum)
+- **`heuristic`** calculates the 8-bit noise divisor from the SID oscillator frequency. It starts with the frequency divided by eight, with a lower limit of 60 Hz. Choose this mode if you prefer its tone for a particular tune or want to compare both methods on the same PSID.
+
+For other events, both modes use the same method to select the divisor.
+
+### Paired-noise level
+
+The converter uses the measured RMS response to set the volume of noise on pair 1+2 at `AUDCTL=$50` for divisors 120–21,000. It keeps the divisor, distortion and event timing. [Paired-noise measurements](docs/sid2xex-konwersja.html#poziom-szumu-pary)
+
+## MADS library
+
+Reserve 24 bytes of zero-page memory and nine page-aligned buffer pages. Place the library in writable memory and call `music_play` once per frame. `music_init` selects the intro (`A=0`) or loop (`A=1`). Both routines modify `A/X/Y`. `music_ended` is nonzero after the last frame of a segment. `START_SEGMENT` points to the first available segment.
+
+```asm
+ZP_BASE = $a0
+BUF     = $3400
+    org $4000
+start
+    lda #START_SEGMENT
+    jsr music_init
+    ; Call repeatedly from your frame-synchronized code.
+    jsr music_play
+    rts
+    icl 'song_player.asm'
+```
+
+A full synchronization and looping example is in the generated `*_xex.asm` file. If a segment is missing, its `.lzss` file is empty. [LZSS decoder license](src/LZSS_LICENSE.txt)
+
+## For developers
+
+The converter code and POKEY calibration are in `src/`. Run the tests with `python -m unittest discover -s tests`. A regular conversion creates a SID reference using reSIDfp and checks POKEY writes in py65.
+
+### Audio measurement and calibration
+
+The `--measure-audio` option uses `asapconv` from `PATH` or the path set in `ASAPCONV`. It renders a temporary WAV from the POKEY output and writes its envelope correlation with the SID mix to the report. Reproduce POKEY calibration with `python -m tools.measure_pokey --asapconv /path/to/asapconv -o pokey.npz`. [ASAP](https://asap.sourceforge.net/convert.html)
+
+### AltirraBridge test
+
+The script loads the generated XEX in DOS 2.0S and compares `POKEY_TRACE` with SAP-R for one and two POKEYs. It requires an unpacked AltirraBridge and a DOS 2.0S disk image in ATR format. [AltirraBridge](https://github.com/ilmenit/AltirraSDL/releases/tag/nightly-bridge) · [810 Master Disk DOS 2.0S image](https://ftp.pigwa.net/stuff/collections/holmes%20cd/Holmes%201/ATR%20Programs/Disk%20Operating%20Systems/index.html)
+
+```bash
+altirra=/path/to/AltirraBridge
+PYTHONPATH="$altirra/sdk/python" python tools/verify_altirra.py \
+  --server "$altirra/AltirraBridgeServer" \
+  --dos "/path/to/dos20s.atr" build/song/song.xex
+```
+
+### C64 timing measurement
+
+The `--trace trace.txt` option analyzes cycle markers for the same PSID and subsong. If the trace confirms a stable update frequency above the video refresh rate, the converter reports missed updates and exits. Run the measurement alone with `python -m src.sidtrace trace.txt`.
+
+To record a trace, apply `tools/libsidplayfp-trace.patch` to a separate copy of libsidplayfp at revision `0ec6e4a4bc66dde05fb79e3d47cae988cb7d7030`. Run `autoreconf -fi`, `./configure --disable-shared --enable-static --without-usbsid --without-exsid`, and `make`. The build requires `xa` and `libresidfp`. [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) · [xa](https://github.com/fachat/xa65)
+
+```bash
+mkdir -p build
+g++ -std=c++23 -O2 -I "$libsidplayfp/src" tools/sidtrace_capture.cpp \
+  "$libsidplayfp/src/.libs/libsidplayfp.a" -lresidfp -o build/sidtrace_capture
+build/sidtrace_capture "song.sid" 0 1000 "$kernal" "$basic" "$chargen" > build/trace.txt
+python -m src.sidtrace build/trace.txt
+```
+
+`$libsidplayfp` points to the built library directory, while `$kernal`, `$basic`, and `$chargen` point to the ROM images used by the C64 emulator.
+
+---
+
+## Wersja polska
+
 Konwertuje muzykę z plików PSID na Atari XL/XE PAL. Tworzy program XEX do uruchomienia z DOS-u, bibliotekę odtwarzacza dla MADS i opcjonalnie odtwarzalny SAP typu B.
 
 XEX pokazuje tytuł, autora, wydanie, numer podutworu i czas odtwarzania. Konwerter dopasowuje tempo do zegara Atari PAL i automatycznie wykrywa intro oraz pętlę. Dowolny klawisz kończy odtwarzanie i przywraca ekran DOS-u. [Opis konwersji i pomiary](docs/sid2xex-konwersja.html)
@@ -83,6 +229,10 @@ Opcja `--noise-map` wpływa na barwę krótkich uderzeń szumu, np. perkusji. Ob
 - **`heuristic`** wylicza dzielnik szumu 8-bitowego z częstotliwości oscylatora SID-a. Punktem wyjścia jest częstotliwość podzielona przez osiem, z dolnym progiem 60 Hz. Wybierz ten tryb, jeśli wolisz tę barwę w danym utworze lub chcesz porównać obie metody na tym samym PSID-zie.
 
 Dla pozostałych zdarzeń oba tryby stosują ten sam sposób doboru dzielnika.
+
+### Poziom szumu na parze
+
+Konwerter dobiera głośność szumu na parze 1+2 przy `AUDCTL=$50` na podstawie zmierzonej odpowiedzi RMS dla dzielników od 120 do 21 000. Zachowuje dzielnik, dystorsję i czas zdarzenia. [Pomiary szumu na parze](docs/sid2xex-konwersja.html#poziom-szumu-pary)
 
 ## Biblioteka MADS
 

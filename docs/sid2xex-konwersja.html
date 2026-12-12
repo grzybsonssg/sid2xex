@@ -193,6 +193,10 @@ błąd [¢]   = |1200 × log₂(fPOKEY / fSID)|</code></pre>
       </table>
     </div>
     <p>Z referencją SID z odsłuchu konwerter odtwarza próbę bajtowo we wszystkich 798 klatkach. Świeży pomiar dobrał sześć spośród 270 dzielników inaczej, a błąd pasm w gotowym eksporcie nadal spadł o ponad połowę. W całym utworze zmieniło się 2&nbsp;655 wartości <code>AUDF3</code> i <code>AUDF4</code>. XEX urósł z 19&nbsp;435 do 22&nbsp;149 B. Py65 i Altirra z DOS-em potwierdziły wszystkie 9&nbsp;947 klatek. Lokalne wyniki pomiaru i ślad Altirry zapisano w katalogu <code>build/testowe/commando/</code>.</p>
+    <h3 id="poziom-szumu-pary">Głośność szumu na parze 16-bitowej</h3>
+    <p>W dwóch frazach Commando poziom krótkiego szumu na pojedynczych kanałach był bliski celu. Trzeci głos, grany na parze 1+2, miał zwykle niższy RMS niż wynikało z obwiedni SID-a. Wyrównany głośnościowo odsłuch wariantów A/B dał remis w obu frazach. Powtarzalny spadek błędu poziomu uzasadnił rozszerzenie kalibracji pary.</p>
+    <p>Konwerter stosuje zmierzoną krzywą dla słyszalnego szumu na parze 1+2 przy <code>AUDCTL=$50</code>. W ASAP zmierzono osiem pobudzeń dla każdego z 64 dzielników od 120 do 21&nbsp;000 i poziomów <code>AUDC</code> 3, 8 i 13. Po przeliczeniu czasu i wyborze układu konwerter interpoluje odpowiedź z tabeli i dobiera poziom najbliższy istniejącemu celowi RMS. Zmienia tylko poziom szumu w <code>AUDC2</code>.</p>
+    <p>W gotowym eksporcie Commando średni bezwzględny błąd RMS pierwszych dwóch klatek uderzenia spadł z 6,79 do 4,57 dB w pierwszej frazie i z 3,28 do 2,35 dB w drugiej. Ten sam pomiar na kwalifikujących się klatkach szumu pary w pierwszej minucie JT&nbsp;42 dał 12,46 → 10,62 dB, a w Edge of Disgrace 5,18 → 4,56 dB. W Cybernoid&nbsp;II od 2:30 do 3:30 błąd spadł z 5,27 do 3,91 dB. Pomiary dotyczą poziomu izolowanego głosu w ASAP. <a href="../src/transcode5.py">Kod doboru poziomu</a> · <a href="../tools/measure_pokey.py">Narzędzie kalibracji</a></p>
     <h3 id="adaptive">Adaptacyjne strojenie po odsłuchu Cybernoid&nbsp;II</h3>
     <p>W odsłuchu Cybernoid&nbsp;II uwagę zwróciło zejście w okolicy 1:45. Między 1:45,33 a 1:47,26 drugi głos SID-a schodzi od około 3201 do 1772 Hz. Stały przydział <code>16+2</code> oddaje jego 96 kolejnych wysokości dziewięcioma ustawieniami dzielnika. W tym samym fragmencie trzeciemu głosowi podnosi niskie tony o oktawę lub dwie. Zejście <strong>150 → 120 → 90 → 60 Hz</strong> daje w przybliżeniu <strong>150 → 240 → 180 → 240 Hz</strong>. Próbka B oddała parę 16-bitową drugiemu głosowi i przełączyła kanały 3 i 4 na 15 kHz. Wysoki zjazd otrzymał 96 różnych ustawień dzielnika, a niski zachował kierunek i oktawy. Po odsłuchu użytkownik wskazał B jako oczekiwane brzmienie tej frazy. Lokalne próbki A/B zapisano w katalogu <code>build/porownania/cybernoid-ii-145/</code>.</p>
     <p>Opcjonalny <code>--pokey-layout adaptive</code> wyznacza taki przydział z danych dowolnego obsługiwanego SID-a. Rozważa do sześciu ustawień, czyli trzy możliwe głosy dla pary 1+2 i dwa zegary dla kanałów 3 i 4. <code>AUDCTL=$51</code> zostawia szybki zegar pary na 1&nbsp;773&nbsp;447 Hz i daje pozostałym kanałom podstawę <code>1&nbsp;773&nbsp;447 Hz / 114</code>. Dolna granica tych kanałów spada do około 30,4 Hz, a odstęp między dostępnymi wysokimi tonami rośnie. Algorytm waży błąd strojenia poziomem głosu i dolicza koszt zmiany ustawienia, również na szwie pętli. Zachowuje wartości <code>AUDC</code> poszczególnych głosów, a przy remapowaniu szumu dąży do utrzymania częstości jego taktowania. <a href="../src/transcode5.py">Kod mapowania</a></p>
@@ -283,7 +287,7 @@ wyjście[k] = migawka[min(j, N − 1)]</code></pre>
         <tbody>
           <tr><th scope="row">Czy detektor rozpoznaje strukturę utworu?</th><td>Detektor obserwuje zgodny koniec okna i wymaga dwóch pełnych okresów. Druga próba może przepuścić krótkie zmiany wysokości przy tym samym sterowaniu. Najpierw rozpatruje najlepsze dopasowanie sterowania, więc odrzucenie go przez test wysokości może zasłonić dłuższy okres. <span class="citation">[2]</span></td><td>Próbka z dwiema sekcjami o tym samym sterowaniu i z różną melodią. Osobno materiał z okresem dłuższym niż połowa okna i krótki efekt zakończony ciszą. Porównać granice z przebiegiem playera C64.</td></tr>
           <tr><th scope="row">Czy izolacja głosu zmienia jego dynamikę?</th><td>Pomiar wyłącza sterowanie pozostałych głosów. Sync, ring modulation i wspólny filtr mogą zachowywać się inaczej między izolacją i pełnym miksem. <span class="citation">[2]</span></td><td>Porównać kontrolowane fragmenty z sync/ring oraz po ich wyłączeniu, z zachowaniem historii fazy. Alternatywny pomiar na wyjściach głosów modelu SID-a przed i po filtrze pozwoli przypisać różnicę do modulatora lub filtru.</td></tr>
-          <tr><th scope="row">Czy krok 50 Hz gubi istotne zdarzenia?</th><td>Ślad IRQ widzi kadencję, a migawka traci kolejność zapisów w ramce. Wybór najbliższej migawki może dodatkowo pominąć jednoramkowy impuls. <span class="citation">[2]</span></td><td>Porównać na tym samym fragmencie pełny ślad zapisów z rekonstrukcją z migawek. Osobno policzyć migawki pominięte przez przeliczenie siatki i sprawdzić, czy wypadają początki nut lub krótkie szumy.</td></tr>
+          <tr><th scope="row">Czy krok 50 Hz gubi istotne zdarzenia?</th><td>Ślad IRQ widzi kadencję, a migawka traci kolejność zapisów w ramce. Wybór najbliższej migawki pomija czasem jednoramkowy impuls. <span class="citation">[2]</span></td><td>Rozdzielić niedobór migawek od utraty słyszalnego zdarzenia, porównując rejestry i odsłuch. <a href="#krotkie-zdarzenia">Próba A/B z jedną podmienioną klatką</a></td></tr>
           <tr><th scope="row">Czy tabela głośności przenosi się na inne pobudzenia?</th><td>Jedna krzywa ze stanu ustalonego służy do tonu o różnych wysokościach, szumu i krótkich ataków. Centroid jest pojedynczą miarą widma. <span class="citation">[2]</span></td><td>Pomierzyć ten sam poziom AUDC przy kilku dzielnikach, dystorsjach i długościach 1, 2 i 16 ramek. Dla szumu porównać RMS i całe widmo, przy zachowaniu tego samego centroidu.</td></tr>
           <tr><th scope="row">Czy można zachować barwę leadu i polifonię?</th><td>Obecne warianty zmieniają przydział dzielników, a mapowanie brzmienia pozostaje przy <code>$A0</code> i <code>$80</code>. Próba poly4 i niezależne stereo to osobne decyzje. <span class="citation">[1, 2]</span></td><td>Dla jednej frazy zmieniać tylko dystorsję i dzielnik. Porównać ton podstawowy, widmo, obwiednię i liczbę oddanych głosów. Odsłuch porównawczy powinien mieć wspólny fragment, synchronizację i wyrównany poziom.</td></tr>
           <tr><th scope="row">Które wyniki przenoszą się na 65XE?</th><td>py65 sprawdza kod i liczy cykle instrukcji, Altirra sprawdza ładowanie DOS i rejestry, ASAP służy do pomiaru PCM. Podane wyniki pochodzą z emulacji. <span class="citation">[3]</span></td><td>Uruchomić ten sam XEX pod DOS-em na fizycznym Atari PAL. Zmierzyć wyjście audio i powtórzyć test kilku pobudzeń kalibracyjnych. Koszt w demie mierzyć razem z jego VBI, DMA i pozostałymi przerwaniami.</td></tr>
@@ -293,9 +297,16 @@ wyjście[k] = migawka[min(j, N − 1)]</code></pre>
     <p>Dodatkowe granice porównań to stałe wartości progu RMS i percentyla w danym przebiegu, zależność wyników od cache referencji oraz sposób zliczania p90. Porównanie różnych konfiguracji na tym samym utworze powinno wyjaśniać, czy zmieniła się liczba zachowanych głosów, odcinek muzyki lub zestaw klatek uznanych za słyszalne. Wyniki 0,839 i 0,776 dla Cybernoid&nbsp;II pokazują, jak łatwo zmienić próbkę odniesienia bez zmiany definicji miary. <span class="citation">[3]</span></p>
   </section>
 
+  <section id="krotkie-zdarzenia">
+    <h2>Czy warto przywracać pominięte migawki?</h2>
+    <p>Przy przeliczaniu czasu SID-a na klatki Atari wybór najbliższej migawki pominął krótkie szumy około 0:59,41 w JT&nbsp;42 i 2:41,14 w Cybernoid&nbsp;II. W każdej próbie A/B zastąpiono jedną klatkę pominiętą migawką, zachowując położenie pozostałych klatek i długość eksportu. W JT&nbsp;42 wrócił szum na dwóch głosach, a wysokość trzeciego w tej klatce zmieniła się o około 23 centy. W Cybernoid&nbsp;II klatka szumu zastąpiła fragment tonu pierwszego głosu, a poziom trzeciego w rejestrze POKEY-a wzrósł z 7 do 9.</p>
+    <p>Wyrównano głośność całych wycinków przed ślepym odsłuchem. W Cybernoid&nbsp;II różnica była praktycznie niesłyszalna. W JT&nbsp;42 wariant z przywróconą migawką zyskał lekką preferencję, ale wynik oceniono jako praktyczny remis. W obu przypadkach odzyskano zdarzenie na poziomie rejestrów bez wyraźnej poprawy rytmu w odsłuchu. Konwerter nadal wybiera najbliższą migawkę.</p>
+  </section>
+
   <section id="reprodukcja">
     <h2>Reprodukcja pomiarów</h2>
     <p>Pomiary wykonano pod Linuksem x86-64, z Pythonem 3.14.10, NumPy 2.5.5, MADS 2.1.7, ASAP 8.0.0, py65 1.2.0 i pyresidfp 0.17.0. Wersje kompresora i programu zrzucającego rejestry podano w bibliografii. Poniższe polecenia pokazują warunki odtworzenia prób z kopią konwertera, utworami i obrazem dysku DOS 2.0S. Wszystkie dane potrzebne do czytania wykresów są w artykule. <span class="citation">[2, 3, 4, 6, 7]</span></p>
+    <p>Do odtworzenia historycznych prób strojenia i barwy użyj rewizji <code>106b1d3</code> sprzed kalibracji poziomu szumu pary. Polecenia eksportu i testu DOS-u poniżej uruchom w jej kopii.</p>
     <pre><code>work=$(mktemp -d)
 
 # Wykrywanie okresu na oryginalnym zrzucie.
@@ -308,12 +319,9 @@ ASAPCONV="$asapconv" python sid2xex.py sids/JT_42.sid --noise-map heuristic --me
 ASAPCONV="$asapconv" python sid2xex.py sids/Cybernoid_II.sid --pokey-layout 16+2 --noise-map heuristic --measure-audio \
   -o "$work/cyber" --cache-dir "$work/cache"
 
-# Eksport Commando z domyślną tabelą krótkiego szumu.
+# Eksport Commando z tabelą krótkiego szumu przed korektą głośności pary.
 ASAPCONV="$asapconv" python sid2xex.py sids/Commando.sid --pokey-layout 16+2 --measure-audio \
   -o "$work/commando" --cache-dir build/.reference-cache
-
-# Odtworzenie tabel bez nadpisywania kalibracji projektu.
-python -m tools.measure_pokey --asapconv "$asapconv" -o "$work/pokey.npz"
 
 # Niezależny test DOS dla tego samego XEX-a.
 PYTHONPATH="$altirra/sdk/python" python tools/verify_altirra.py \
@@ -327,12 +335,14 @@ PYTHONPATH="$altirra/sdk/python" python tools/verify_altirra.py \
       --cache-dir "build/porownania/noise-ab/$slug/referencja-A" -o "$work/$slug/$layout"
   done
 done</code></pre>
+    <p>W bieżącej wersji konwertera poniższe polecenie odtwarza tabele kalibracji, w tym odpowiedź RMS szumu na parze, w osobnym pliku.</p>
+    <pre><code>python -m tools.measure_pokey --asapconv "$asapconv" -o "$work/pokey.npz"</code></pre>
     <details>
       <summary>Jak odtworzyć dane wykresów</summary>
       <ol class="points">
         <li><strong>Rejestry JT&nbsp;42.</strong> Odczytać <code>JT_42_ref.sapr</code> jako wiersze po dziewięć bajtów. W parze złączyć <code>AUDF1</code> i <code>AUDF2</code> w słowo little-endian. Odfiltrować <code>AUDC=0</code> i dystorsje poza <code>$A0</code> z krzywej częstotliwości. Użyć siatki Atari i wzorów z rozdziału o POKEY-u.</li>
         <li><strong>Powtarzalność Cybernoid&nbsp;II.</strong> Porównać 25-bajtowe migawki <code>frames[1:-17280]</code> i <code>frames[17281:]</code>. W oknach po 96 par zliczyć różnice słowa częstotliwości dla każdego głosu. Próba wysokości używa klatek z niezerowym słowem, aktywną bramką i tonalnymi bitami fali.</li>
-        <li><strong>Kalibracja.</strong> Odczytać <code>volume_rms</code>, <code>noise_dividers</code>, <code>noise_centroids</code> i <code>short_noise_centroids</code> z pliku NPZ. Normalizować krzywą głośności przez wartość przy 15. Tabela krótkiego szumu ma osobny wiersz na kanał 3 i 4 oraz kolumny dla dzielników 0–255.</li>
+        <li><strong>Kalibracja.</strong> Odczytać <code>volume_rms</code>, <code>noise_dividers</code>, <code>noise_centroids</code> i <code>short_noise_centroids</code> z pliku NPZ. Normalizować krzywą głośności przez wartość przy 15. Tabela krótkiego szumu ma osobny wiersz na kanał 3 i 4 oraz kolumny dla dzielników 0–255. Tabela <code>pair_noise_rms</code> ma po wierszu na dzielnik z <code>noise_dividers</code> oraz po kolumnie na poziom z <code>pair_noise_levels</code>.</li>
         <li><strong>Dryf i obwiednie.</strong> Z tego samego zrzutu JT&nbsp;42 i tablic referencji zbudować <code>transcode()</code> ze wspólnym profilem 16+2. Przed korektą użyć wyjściowego mapowania bezpośrednio, po korekcie przepuścić je przez <code>retime()</code>. Renderować oba przez <code>render_pokey()</code>, porównać przez <code>envelope_correlation()</code>. Wykres dryfu wykorzystuje czasy indeksów źródłowych zwróconych przez <code>nearest_frames()</code>.</li>
         <li><strong>Cykle.</strong> Złożyć wygenerowany wrapper z etykietami MADS, odczytać <code>Verification.cycles</code> zwrócone przez <code>verify()</code> i policzyć histogram na wszystkich 14&nbsp;541 próbach. Rozkład i podsumowanie dotyczą tej samej wersji binarnej.</li>
       </ol>

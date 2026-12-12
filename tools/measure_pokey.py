@@ -58,6 +58,40 @@ def measure_short_noise(tools):
     return np.array(centroids)
 
 
+def measure_pair_noise_levels(dividers, levels, tools):
+    """Measure steady RMS at several phases for each divider and volume on pair 1+2."""
+    hold = 16
+    before = 16
+    block_size = before + hold
+    combinations = np.array([(divider, level) for divider in dividers for level in levels])
+    results = []
+    rng = np.random.default_rng(42)
+    with TemporaryDirectory(prefix="pokeycal-pair-levels-") as temporary:
+        root = Path(temporary)
+        for repetition in range(8):
+            order = rng.permutation(len(combinations))
+            pairs = combinations[order]
+            blocks = np.zeros((len(pairs), block_size, 9), dtype=np.uint8)
+            blocks[:, :, 0] = (pairs[:, 0] & 255)[:, None]
+            blocks[:, :, 2] = (pairs[:, 0] >> 8)[:, None]
+            blocks[:, :, 8] = 0x50
+            blocks[:, before:, 3] = (0x80 | pairs[:, 1])[:, None]
+            if repetition % 2:
+                blocks[:, :before, 3] = (0xA0 | pairs[:, 1])[:, None]
+            stream = blocks.reshape(-1, 9)
+            emit(root, "cal", stream, None, False, tools.lzss)
+            pcm = render_pokey(tools.mads, tools.asapconv, root, "cal", len(stream))
+            start = np.arange(len(pairs)) * block_size + before
+            lo = np.rint((start + 4) * ATARI_FRAME_TIME * NOISE_SAMPLE_RATE).astype(int)
+            hi = np.rint((start + 12) * ATARI_FRAME_TIME * NOISE_SAMPLE_RATE).astype(int)
+            if len(pcm) < hi[-1]:
+                raise ValueError("POKEY render stopped during paired-noise level calibration")
+            rms = np.empty(len(pairs))
+            rms[order] = [np.std(pcm[first:last], dtype=float) for first, last in zip(lo, hi)]
+            results.append(rms)
+    return np.median(results, axis=0).reshape(len(dividers), len(levels))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mads", default="mads")
@@ -80,8 +114,10 @@ def main():
     noise[:, 8] = 0x50
     _, centroids = measure(noise, tools)
     short_noise = measure_short_noise(tools)
+    pair_levels = np.array([3, 8, 13])
+    pair_noise_rms = measure_pair_noise_levels(dividers, pair_levels, tools)
     np.savez(tools.o, volume_rms=response, noise_dividers=dividers, noise_centroids=centroids,
-             short_noise_centroids=short_noise)
+             short_noise_centroids=short_noise, pair_noise_levels=pair_levels, pair_noise_rms=pair_noise_rms)
     print("Volume RMS:", response.round(1))
     print(f"Noise centroid range: {centroids.min():.0f}–{centroids.max():.0f} Hz")
 
