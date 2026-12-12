@@ -79,7 +79,7 @@ With `16+2`, you can force pair allocation, for example `--pokey-layout 16+2 --l
 
 The `--noise-map` option affects the tone of short noise bursts, such as percussion. Both modes preserve the timing and duration of bursts and the `AUDC` volume register values.
 
-- **`table` (default)** measures the SID voice spectrum and selects a POKEY divisor from a measurement table. It applies to audible noise lasting one or two frames on channels 3 and 4 at the 64 kHz clock (`AUDCTL=$50`). In listening tests of Commando, this made percussion accents closer to the original. [Listening and measurement results](docs/sid2xex-konwersja.html#krotki-szum)
+- **`table` (default)** measures the SID voice spectrum and selects a POKEY divisor from the table for the active clock. It applies to audible noise lasting one or two frames on channels 3 and 4 at 64 or 15 kHz (`AUDCTL=$50` or `$51`) while the clock and channel assignment stay constant during the burst. In listening tests of Commando and Cybernoid II, this made percussion accents easier to hear. [64 kHz results](docs/sid2xex-konwersja.html#krotki-szum) · [15 kHz results](docs/sid2xex-konwersja.html#szum-15-khz)
 - **`heuristic`** calculates the 8-bit noise divisor from the SID oscillator frequency. It starts with the frequency divided by eight, with a lower limit of 60 Hz. Choose this mode if you prefer its tone for a particular tune or want to compare both methods on the same PSID.
 
 For other events, both modes use the same method to select the divisor.
@@ -225,7 +225,7 @@ W układzie `16+2` można wymusić przydział pary, np. `--pokey-layout 16+2 --l
 
 Opcja `--noise-map` wpływa na barwę krótkich uderzeń szumu, np. perkusji. Oba tryby zachowują czas i długość uderzeń oraz wartości rejestru głośności `AUDC`.
 
-- **`table` (domyślnie)** mierzy widmo głosu SID-a i dobiera dzielnik POKEY-a z tablicy pomiarowej. Dotyczy słyszalnego szumu trwającego jedną lub dwie klatki na kanałach 3 i 4 przy zegarze 64 kHz (`AUDCTL=$50`). W odsłuchu Commando akcenty perkusyjne były dzięki temu bliższe oryginałowi. [Wyniki odsłuchu i pomiarów](docs/sid2xex-konwersja.html#krotki-szum)
+- **`table` (domyślnie)** mierzy widmo głosu SID-a i dobiera dzielnik POKEY-a z tablicy dla aktywnego zegara. Dotyczy słyszalnego szumu trwającego jedną lub dwie klatki na kanałach 3 i 4 przy 64 lub 15 kHz (`AUDCTL=$50` lub `$51`), gdy zegar i kanał są stałe w obrębie uderzenia. W odsłuchu Commando i Cybernoid II akcenty perkusyjne były dzięki temu wyraźniej słyszalne. [Wyniki dla 64 kHz](docs/sid2xex-konwersja.html#krotki-szum) · [Wyniki dla 15 kHz](docs/sid2xex-konwersja.html#szum-15-khz)
 - **`heuristic`** wylicza dzielnik szumu 8-bitowego z częstotliwości oscylatora SID-a. Punktem wyjścia jest częstotliwość podzielona przez osiem, z dolnym progiem 60 Hz. Wybierz ten tryb, jeśli wolisz tę barwę w danym utworze lub chcesz porównać obie metody na tym samym PSID-zie.
 
 Dla pozostałych zdarzeń oba tryby stosują ten sam sposób doboru dzielnika.

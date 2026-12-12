@@ -115,7 +115,7 @@ def write_report(path, args, tune, stats, profile, reference, mapping,
         f"- Playback resampled from {source_rate:.3f} Hz to {1 / ATARI_FRAME_TIME:.3f} Hz",
         layout,
         f"- Loudness percentile {args.loudness:g}, {'two mirrored POKEY targets' if args.stereo else 'one POKEY target'}",
-        f"- Noise mapping `{args.noise_map}` changed {short_noise_changes} short 8-bit noise dividers at 64 kHz",
+        f"- Noise mapping `{args.noise_map}` changed {short_noise_changes} short 8-bit noise dividers",
         f"- Paired-noise calibration changed AUDC2 in {pair_level_changes} frames",
         f"- XEX {xex_size} B, intro LZSS {intro_size} B, loop LZSS {loop_size} B", "",
         "## Verification and measurements", "",
@@ -259,7 +259,7 @@ def main():
     parser.add_argument("--seconds", type=int, default=200, help="Length to export when no loop is detected")
     parser.add_argument("--loudness", type=float, default=98, help="Percentile for scaling SID envelopes")
     parser.add_argument("--noise-map", choices=("table", "heuristic"), default="table",
-                        help="Divider mapping for short 8-bit noise at 64 kHz")
+                        help="Divider mapping for short 8-bit noise at 64 and 15 kHz")
     parser.add_argument("--stereo", action=argparse.BooleanOptionalAction, default=True,
                         help="Mirror audio writes to the second POKEY address")
     parser.add_argument("--no-loop", action="store_true", help="Play the output once and return to DOS")

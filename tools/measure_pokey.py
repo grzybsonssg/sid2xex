@@ -12,6 +12,12 @@ from src.transcode5 import CALIBRATION
 from src.xex import ATARI_FRAME_TIME, emit, render_pokey
 
 
+# ASAP 8.0.0 sample timing measured with separate marker renders for the
+# 15 kHz audition. Use the same windows when regenerating that table.
+ASAP_15K_TIMING = ((884.5054317502422, 19.935928304944547),
+                   (884.5054349364414, 23.794097493841313))
+
+
 def measure(rows, tools):
     hold = 16
     stream = np.repeat(rows, hold, axis=0)
@@ -35,19 +41,21 @@ def measure(rows, tools):
     return np.asarray(rms), np.asarray(centroid)
 
 
-def measure_short_noise(tools):
+def measure_short_noise(tools, audctl=0x50):
     rows = np.zeros((256, 9), dtype=np.uint8)
     rows[:, 4] = rows[:, 6] = np.arange(256)
     rows[:, 5] = rows[:, 7] = 0x88
-    rows[:, 8] = 0x50
+    rows[:, 8] = audctl
     hold = 16
     stream = np.repeat(rows, hold, axis=0)
-    limits = np.rint(np.arange(len(stream) + 1) * ATARI_FRAME_TIME * NOISE_SAMPLE_RATE).astype(int)
+    frame_indices = np.arange(len(stream) + 1)
     centroids = []
     with TemporaryDirectory(prefix="pokeycal-short-noise-") as temporary:
         root = Path(temporary)
         emit(root, "cal", stream, None, False, tools.lzss)
-        for mute in ((1, 2, 4), (1, 2, 3)):
+        for lane, mute in enumerate(((1, 2, 4), (1, 2, 3))):
+            step, offset = ASAP_15K_TIMING[lane] if audctl == 0x51 else (ATARI_FRAME_TIME * NOISE_SAMPLE_RATE, 0)
+            limits = np.rint(frame_indices * step + offset).astype(int)
             pcm = render_pokey(tools.mads, tools.asapconv, root, "cal", len(stream), mute=mute)
             if len(pcm) < limits[-1]:
                 raise ValueError("POKEY render stopped during short-noise calibration")
@@ -114,10 +122,12 @@ def main():
     noise[:, 8] = 0x50
     _, centroids = measure(noise, tools)
     short_noise = measure_short_noise(tools)
+    short_noise_15k = measure_short_noise(tools, 0x51)
     pair_levels = np.array([3, 8, 13])
     pair_noise_rms = measure_pair_noise_levels(dividers, pair_levels, tools)
     np.savez(tools.o, volume_rms=response, noise_dividers=dividers, noise_centroids=centroids,
-             short_noise_centroids=short_noise, pair_noise_levels=pair_levels, pair_noise_rms=pair_noise_rms)
+             short_noise_centroids=short_noise, short_noise_15k_centroids=short_noise_15k,
+             pair_noise_levels=pair_levels, pair_noise_rms=pair_noise_rms)
     print("Volume RMS:", response.round(1))
     print(f"Noise centroid range: {centroids.min():.0f}–{centroids.max():.0f} Hz")
 

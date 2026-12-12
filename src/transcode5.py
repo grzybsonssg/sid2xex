@@ -15,6 +15,7 @@ SLOW_DIVISOR = 114
 B64 = POKEY_CLOCK / STANDARD_DIVISOR
 SILENCE = 25.0
 CALIBRATION = Path(__file__).with_name("pokey_calibration.npz")
+SHORT_NOISE_TABLES = {0x50: "short_noise_centroids", 0x51: "short_noise_15k_centroids"}
 # Costs are in cents per frame, weighted by the POKEY volume nibble.
 LAYOUT_CHANGE_COST = 2400
 ALTERNATE_LAYOUT_COST = 25
@@ -54,7 +55,7 @@ def short_noise_columns(mapping, profile, loop_frame):
     """Locate per-voice runs of up to two audible frames at the calibrated POKEY setting."""
     frames = mapping.frames
     columns = np.full((3, len(frames)), -1, dtype=np.int8)
-    if not len(frames) or (mapping.layouts is None and profile["audctl"] != 0x50):
+    if not len(frames) or (mapping.layouts is None and profile["audctl"] not in SHORT_NOISE_TABLES):
         return columns
 
     if mapping.layouts is None:
@@ -72,41 +73,45 @@ def short_noise_columns(mapping, profile, loop_frame):
         wraps = loop_frame is not None and loop_frame < len(frames) and noise[-1] and noise[loop_frame]
         for start, end in edges.reshape(-1, 2):
             column = divider[start]
-            if end - start > 2 or column not in (4, 6):
+            clock = frames[start, 8]
+            if end - start > 2 or column not in (4, 6) or clock not in SHORT_NOISE_TABLES:
                 continue
             # A run at this seam can have different lengths on the first and later passes.
             if wraps and (start <= loop_frame < end or end == len(frames)):
                 continue
-            if np.all(divider[start:end] == column) and np.all(frames[start:end, 8] == 0x50):
+            if np.all(divider[start:end] == column) and np.all(frames[start:end, 8] == clock):
                 columns[voice, start:end] = column
     return columns
 
 
 def tune_short_noise(mapping, profile, loop_frame, source_count, measure_centroids):
     columns = short_noise_columns(mapping, profile, loop_frame)
-    voices, rows = np.nonzero(columns >= 0)
-    if not len(rows):
+    if not np.any(columns >= 0):
         return mapping, 0
-
-    indices = mapping.source_indices[rows]
-    selected = np.zeros((3, source_count), dtype=bool)
-    selected[voices, indices] = True
-    centroids = measure_centroids(selected)[voices, indices]
-    with np.load(CALIBRATION, allow_pickle=False) as table:
-        calibrated = np.log2(np.maximum(table["short_noise_centroids"], 1))
 
     output = mapping.frames.copy()
     changed = 0
-    for voice, row, centroid in zip(voices, rows, centroids):
-        if not np.isfinite(centroid) or centroid <= 0:
-            continue
-        column = columns[voice, row]
-        old = int(output[row, column])
-        distance = np.abs(calibrated[(column - 4) // 2] - np.log2(centroid))
-        closest = np.flatnonzero(distance == distance.min())
-        divider = closest[np.argmin(np.abs(closest - old))]
-        output[row, column] = divider
-        changed += int(divider != old)
+    with np.load(CALIBRATION, allow_pickle=False) as table:
+        for clock, key in SHORT_NOISE_TABLES.items():
+            voices, rows = np.nonzero((columns >= 0) & (mapping.frames[:, 8] == clock))
+            if not len(rows):
+                continue
+            indices = mapping.source_indices[rows]
+            # Keep each clock's source selection separate to reuse its cached SID measurements.
+            selected = np.zeros((3, source_count), dtype=bool)
+            selected[voices, indices] = True
+            centroids = measure_centroids(selected)[voices, indices]
+            calibrated = np.log2(np.maximum(table[key], 1))
+            for voice, row, centroid in zip(voices, rows, centroids):
+                if not np.isfinite(centroid) or centroid <= 0:
+                    continue
+                column = columns[voice, row]
+                old = int(output[row, column])
+                distance = np.abs(calibrated[(column - 4) // 2] - np.log2(centroid))
+                closest = np.flatnonzero(distance == distance.min())
+                divider = closest[np.argmin(np.abs(closest - old))]
+                output[row, column] = divider
+                changed += int(divider != old)
     return replace(mapping, frames=output), changed
 
 
